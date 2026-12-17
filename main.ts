@@ -39,7 +39,7 @@ import type { BarsState, Batch, OrderInput } from './vendor/makefun-bars.ts';
 
 const MAX_WEIGHT = 0.235; // per-symbol target cap (harness cap is 0.25)
 const TOP_N = 4; // how many symbols may hold target weight at once
-const DEADBAND = 0.045; // min |target-current| (fraction of equity) to trade
+const DEADBAND = 0.06; // min |target-current| (fraction of equity) to trade
 const COOLDOWN_BARS = 12; // min bars between two trades in one symbol
 const MAX_IMPACT_BPS = 55n; // shrink an order until its pool impact fits
 const MIN_TRADE_USDC = 60; // ignore dust rebalances
