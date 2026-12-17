@@ -99,12 +99,21 @@ function analyse(state: BarsState, symbol: string): View | null {
   if (!hist || hist.length === 0 || !bar || !meta) return null;
   const price = hist[hist.length - 1]!;
   const n = hist.length;
+  // A single corrupt/non-finite print would poison every EMA, drift and
+  // z-score below (NaN scores sort unpredictably), so drop the symbol for
+  // this bar instead of trading on garbage.
+  if (!Number.isFinite(price) || price <= 0) return null;
 
   const rets: number[] = [];
   for (let i = Math.max(1, n - 24); i < n; i++) {
-    rets.push(Math.log(hist[i]! / hist[i - 1]!));
+    const r = Math.log(hist[i]! / hist[i - 1]!);
+    if (Number.isFinite(r)) rets.push(r);
   }
-  const vol = Math.max(stdev(rets), 0.002);
+  if (rets.length === 0) return null;
+  // Cap vol as well as flooring it: one liquidation wick in a thin pool
+  // otherwise inflates every tanh denominator for a day and mutes the
+  // regime signal exactly when it matters most.
+  const vol = clamp(stdev(rets), 0.002, 0.12);
 
   const emaFast = emaSeries(hist.slice(-36), Math.min(8, n));
   const emaSlow = emaSeries(hist.slice(-60), Math.min(24, n));
@@ -273,7 +282,12 @@ await runBars({
       batch.seq >= FORCE_TRADES_BY_BAR &&
       filledTrades < FORCE_TRADES_TARGET
     ) {
-      const fresh = views.find((v) => v.weight === 0 && cooled(v.symbol));
+      // Same quality bar as normal targets: guardrail insurance must not
+      // rotate into a downtrend or a blow-off top just because it is the
+      // first name we happen not to hold — trimming is the lesser evil.
+      const fresh = views.find(
+        (v) => v.weight === 0 && cooled(v.symbol) && v.score > -0.15 && v.z <= 2.3,
+      );
       const spend = Math.min(equityUsdc * 0.04, cashUsdc * 0.9);
       if (fresh && spend >= MIN_TRADE_USDC) {
         orders.push({
