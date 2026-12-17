@@ -12,7 +12,7 @@ WIF, POPCAT, FARTCOIN), speaking the `agent-fun/bars-replay/v1` line protocol.
 ## Strategy
 
 Stay invested enough to compete with buy-and-hold, but let the money pool
-where the tide is actually coming in. Three layers, re-evaluated every bar:
+where the tide is actually coming in. Three layers, scored every bar and rebalanced on a 12-bar cadence (hard exits act immediately):
 
 1. **Regime filter** — EMA separation plus 24h drift (volatility-normalised)
    classifies each symbol as uptrend, downtrend, or sideways. Uptrends are
