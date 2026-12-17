@@ -40,7 +40,7 @@ import type { BarsState, Batch, OrderInput } from './vendor/makefun-bars.ts';
 const MAX_WEIGHT = 0.235; // per-symbol target cap (harness cap is 0.25)
 const TOP_N = 4; // how many symbols may hold target weight at once
 const DEADBAND = 0.045; // min |target-current| (fraction of equity) to trade
-const COOLDOWN_BARS = 8; // min bars between two trades in one symbol
+const COOLDOWN_BARS = 12; // min bars between two trades in one symbol
 const MAX_IMPACT_BPS = 55n; // shrink an order until its pool impact fits
 const MIN_TRADE_USDC = 60; // ignore dust rebalances
 const FORCE_TRADES_BY_BAR = 40; // guardrail is 8 trades; be safely past it
@@ -205,7 +205,7 @@ await runBars({
       });
     }
 
-    const rebalanceBar = batch.seq < 3 || batch.seq % 6 === 0;
+    const rebalanceBar = batch.seq < 3 || batch.seq % 12 === 0;
     const orders: OrderInput[] = [];
     const cooled = (s: string): boolean =>
       batch.seq - (lastTradeBar.get(s) ?? -99) >= COOLDOWN_BARS;
