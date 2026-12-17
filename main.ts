@@ -38,9 +38,9 @@ import type { BarsState, Batch, OrderInput } from './vendor/makefun-bars.ts';
 // ------------------------------------------------------------------ tunables
 
 const MAX_WEIGHT = 0.235; // per-symbol target cap (harness cap is 0.25)
-const TOP_N = 5; // how many symbols may hold target weight at once
-const DEADBAND = 0.055; // min |target-current| (fraction of equity) to trade
-const COOLDOWN_BARS = 6; // min bars between two trades in one symbol
+const TOP_N = 4; // how many symbols may hold target weight at once
+const DEADBAND = 0.045; // min |target-current| (fraction of equity) to trade
+const COOLDOWN_BARS = 8; // min bars between two trades in one symbol
 const MAX_IMPACT_BPS = 55n; // shrink an order until its pool impact fits
 const MIN_TRADE_USDC = 60; // ignore dust rebalances
 const FORCE_TRADES_BY_BAR = 40; // guardrail is 8 trades; be safely past it
@@ -184,16 +184,16 @@ await runBars({
     const regimes = views.map((v) => v.regime).sort((a, b) => a - b);
     const medianRegime = regimes[Math.floor(regimes.length / 2)]!;
     const warm = Math.min(1, batch.seq / 4); // ease in over the first bars
-    let invested = clamp(0.72 + 0.34 * medianRegime, 0.15, 0.98);
+    let invested = clamp(0.62 + 0.42 * medianRegime, 0.18, 0.97);
     if (batch.seq < 2) invested = Math.max(invested, 0.55); // don't miss a melt-up
-    invested *= 0.65 + 0.35 * warm;
+    invested *= 0.45 + 0.55 * warm;
     if (drawdown > 0.10) invested *= clamp(1 - (drawdown - 0.10) * 3.2, 0.25, 1);
 
     // Target weights: softmax over the best scores that clear a quality bar.
     const targets = new Map<string, number>();
-    const eligible = views.filter((v) => v.score > -0.35).slice(0, TOP_N);
+    const eligible = views.filter((v) => v.score > -0.15).slice(0, TOP_N);
     if (eligible.length > 0) {
-      const weights = eligible.map((v) => Math.exp(1.1 * (v.score - eligible[0]!.score)));
+      const weights = eligible.map((v) => Math.exp(1.5 * (v.score - eligible[0]!.score)));
       const total = weights.reduce((a, b) => a + b, 0);
       eligible.forEach((v, i) => {
         let t = (invested * weights[i]!) / total;
@@ -205,6 +205,7 @@ await runBars({
       });
     }
 
+    const rebalanceBar = batch.seq < 3 || batch.seq % 6 === 0;
     const orders: OrderInput[] = [];
     const cooled = (s: string): boolean =>
       batch.seq - (lastTradeBar.get(s) ?? -99) >= COOLDOWN_BARS;
@@ -220,7 +221,7 @@ await runBars({
       const excess = v.weight - target;
       const hardExit = v.regime < -0.55 && v.z > -1.2; // downtrend, no bounce setup
       const blowOff = v.z > 2.8;
-      if (!hardExit && !blowOff && excess < DEADBAND) continue;
+      if (!hardExit && !blowOff && (!rebalanceBar || excess < DEADBAND)) continue;
       if (!cooled(v.symbol) && !hardExit) continue;
       const sellFrac = hardExit || target === 0
         ? 1
@@ -243,7 +244,7 @@ await runBars({
       if (orders.length >= state.hello.caps.max_orders_per_bar) break;
       const target = targets.get(v.symbol) ?? 0;
       const gap = target - v.weight;
-      if (gap < DEADBAND || !cooled(v.symbol)) continue;
+      if (!rebalanceBar || gap < DEADBAND || !cooled(v.symbol)) continue;
       let spend = Math.min(gap * equityUsdc, cashLeft);
       const room = Number(state.weightRoom(v.symbol)) / 1e6;
       spend = Math.min(spend, room);
